@@ -532,6 +532,7 @@ module.exports = Object.assign(registerTombsRewards, { CHEST_STATE, LOOT_COMPONE
 
 function registerTombsRewards(api) {
   Shared.bind(api);
+  api.onCustomEvent("rewards:editor-catalog", Rewards.editorCatalog);
   Raid.registerRoom("REWARD", RewardRoom);
   api.onObjectInteraction(openChest);
   api.onCustomEvent("toa:raid-won", raidWon);

@@ -40,6 +40,10 @@ const awardClue = require("../../treasuretrails/Award.ClueCapacity");
 
 const INTERFACE = { REWARDS: 539, ITEMS: 5, BANK_ALL: 6, TAKE_ALL: 8, DISCARD_ALL: 10 };
 const INVENTORY = 581;
+const RewardOverrides = require("../RaidRewardOverrides");
+const PetSources = require("../../npcs/pets/Sources.Pets");
+const COMMON_POOL = "raid:cox:common";
+const UNIQUE_POOLS = ["raid:cox:normal-unique", "raid:cox:challenge-unique"];
 const EMPTY_LINE = "The chest is empty.";
 /** rsprox captures: 2 for a unique's finder (820, 843, 3282, 3285, 3389), 1 for common loot (the CM runs). */
 const LIGHT = { NONE: 0, WHITE: 1, PURPLE: 2 };
@@ -118,11 +122,12 @@ function pickWeighted(entries, weightOf, random = Math.random) {
 /** Two different common drops, their amounts by personal points. */
 function commonLoot(points, random = Math.random) {
   const share = Math.min(POINTS.COMMON_CAP, Math.max(0, points)) / POINTS.COMMON_CAP;
-  const first = COMMONS[Math.floor(random() * COMMONS.length)];
+  const weight = entry => RewardOverrides.weight(COMMON_POOL, entry.id, 1);
+  const first = pickWeighted(COMMONS, weight, random);
   const rest = COMMONS.filter((entry) => entry !== first);
-  const picks = [first, rest[Math.floor(random() * rest.length)]];
+  const picks = [first, pickWeighted(rest, weight, random)];
   return picks.map((entry) => {
-    let amount = Math.max(1, Math.floor(entry.max * share));
+    let amount = RewardOverrides.amount(COMMON_POOL, entry.id, entry.max * share);
     if (entry.seed && random() < 1 / 3) {
       amount = Math.max(1, Math.floor(amount / entry.perSeed));
       return { id: entry.seed, amount, noted: false };
@@ -306,7 +311,8 @@ function generate(raid, inTime) {
     // "cox:unique-weights" { player, challenge, weights }: content may reweigh uniques by item id (a league's rarer Challenge Mode scrolls).
     const table = { player: named.get(receiver), challenge: raid.challenge === true, weights: {} };
     Shared.api()?.emitCustomEvent?.("cox:unique-weights", table);
-    const item = pickWeighted(UNIQUES, (entry) => table.weights[entry.id] ?? entry.weight[mode]);
+    const item = pickWeighted(UNIQUES, entry =>
+      RewardOverrides.weight(UNIQUE_POOLS[mode], entry.id, table.weights[entry.id] ?? entry.weight[mode]));
     // Wiki: a raider who left keeps the chance, but the item is discarded.
     if (!named.has(receiver)) continue;
     // "drops:rolled" { player, source, drops }: content may change the unique before it is kept (a league's finished items).
@@ -318,7 +324,8 @@ function generate(raid, inTime) {
       special.push([receiver, drop.id]);
       Shared.api()?.emitCustomEvent?.("cox:unique-received", { player: named.get(receiver), itemId: drop.id, table: UNIQUES.map(row => row.id) });
     }
-    if (Shared.random(1, 53) === 1) {
+    const petRate = PetSources.rate("cox-olmlet", 1 / 53);
+    if (petRate === 1 / 53 ? Shared.random(1, 53) === 1 : Math.random() < petRate) {
       give(raid, receiver, ITEM.OLMLET);
       special.push([receiver, ITEM.OLMLET]);
     }
@@ -587,6 +594,17 @@ function claimCape(event) {
   return true;
 }
 
+function editorCatalog(event, core = Shared.core()) {
+  if (event.category !== "raid") return;
+  const name = id => core.ItemDefinition.forId(id)?.getName?.() ?? `Item ${id}`;
+  event.pools.push(RewardOverrides.pool(COMMON_POOL, "Chambers of Xeric · common loot",
+    COMMONS.map(row => ({ id: row.id, base: `Equal weight · up to ${row.max} by points`, amount: true })), name));
+  for (const [mode, id] of UNIQUE_POOLS.entries()) {
+    event.pools.push(RewardOverrides.pool(id, `Chambers of Xeric · ${mode ? "Challenge Mode" : "Normal"} uniques`,
+      UNIQUES.map(row => ({ id: row.id, base: `Weight ${row.weight[mode]}` })), name));
+  }
+}
+
 module.exports = function registerCoxRewards(api) {
   Shared.bind(api);
   api.persistAttribute(ATTR_TABLET);
@@ -595,6 +613,7 @@ module.exports = function registerCoxRewards(api) {
   Raid.onReturn(returned);
   Raid.onLeave(unclaimedLoot);
   api.onCustomEvent("collection-log:category-count", collectionLogCount);
+  api.onCustomEvent("rewards:editor-catalog", editorCatalog);
   api.onCustomEvent("treasure-trails:unclaimed", ({ player, items }) =>
     items.push(...(Raid.raidOf(player)?.rewards?.get(player.getUsername()) ?? [])));
   api.onObjectInteraction("Ancient chest", { Search: openChest });
@@ -606,4 +625,4 @@ module.exports = function registerCoxRewards(api) {
   api.onNpcInteraction("Captain Rimor", { "Claim-cape": claimCape });
 };
 
-Object.assign(module.exports, { uniqueRolls, uniqueBoosts, commonLoot, targetTicks, teamSize, EMPTY_LINE, INVENTORY, collectionLogCount, generate, completed, openChest, logRewards, chestClosed, clickReward, unclaimedLoot, claimCape, UNIQUES, COMMONS, INTERFACE });
+Object.assign(module.exports, { editorCatalog, uniqueRolls, uniqueBoosts, commonLoot, targetTicks, teamSize, EMPTY_LINE, INVENTORY, collectionLogCount, generate, completed, openChest, logRewards, chestClosed, clickReward, unclaimedLoot, claimCape, UNIQUES, COMMONS, INTERFACE });

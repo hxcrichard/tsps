@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NPC drops</title>
+<style>
+:root{color-scheme:dark;background:#151818;color:#eee8d9;font:16px system-ui}
+body{margin:0 auto;padding:1.25rem;max-width:56rem}
+a{color:#f0cb81}
+h1{margin:.7rem 0}
+h2,h3{margin:1rem 0 .5rem}
+p,small{color:#c9c4b7}
+label{display:grid;gap:.3rem}
+input,select,button{font:inherit;color:inherit;background:#272c29;border:1px solid #596158;border-radius:.45rem;padding:.55rem .72rem}
+input,select{min-width:0}
+button{cursor:pointer}
+button:hover{background:#363d36}
+button:disabled{opacity:.5}
+form,.toolbar,.row,.fields{display:flex;align-items:end;gap:.6rem;flex-wrap:wrap}
+form label,.fields label{flex:1;min-width:6rem}
+section,.row,dialog{background:#202520;border:1px solid #485147;border-radius:.65rem;padding:.85rem}
+section{margin:1rem 0}
+.row{align-items:center;margin:.4rem 0;justify-content:space-between}
+.row small{display:block;margin-top:.2rem}
+.results{display:grid;gap:.35rem;margin:.6rem 0}
+.results button{text-align:left}
+dialog{color:inherit;width:min(27rem,calc(100% - 3rem))}
+dialog::backdrop{background:#0009}
+dialog form{display:grid}
+.primary{background:#e9c477;color:#191d18;border-color:#e9c477;font-weight:700}
+.primary:hover{background:#f4d592}
+[hidden]{display:none!important}
+#status{min-height:1.5em}
+</style>
+<script src="/panel/NpcDrops.WorldAdmin.js" defer></script>
+</head>
+<body>
+<a href="/">World settings</a>
+<h1>NPC drops</h1>
+<form id="search">
+  <label>NPC name or ID<input id="query" required maxlength="100" type="search"></label>
+  <button class="primary">Search</button>
+</form>
+<div id="matches" class="results"></div>
+<p id="status" role="status"></p>
+<main id="details"></main>
+<dialog id="edit-dialog">
+  <form id="edit-form">
+    <h2 id="edit-title"></h2>
+    <div id="new-item" hidden>
+      <label>Item name or ID<input id="item-query" type="search" maxlength="100"></label>
+      <button type="button" id="item-search">Find item</button>
+      <div id="item-matches" class="results"></div>
+      <p id="item-picked">Choose an item</p>
+      <label>Drop type
+        <select id="kind"><option value="main">Main table</option><option value="independent">Independent roll</option><option value="guaranteed">Guaranteed</option></select>
+      </label>
+    </div>
+    <div class="fields">
+      <label>Minimum quantity<input id="min" type="number" min="1" max="2147483647" required></label>
+      <label>Maximum quantity<input id="max" type="number" min="1" max="2147483647" required></label>
+    </div>
+    <div class="fields" id="chance">
+      <label>Weight<input id="weight" type="number" min="0.000001" step="any" required></label>
+      <label id="pool-label">Out of<input id="pool" type="number" min="1" max="2147483647" required></label>
+    </div>
+    <small id="hint"></small>
+    <p id="edit-error" role="status"></p>
+    <div class="toolbar">
+      <button id="edit-save" class="primary">Save</button>
+      <button id="edit-cancel" type="button">Cancel</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

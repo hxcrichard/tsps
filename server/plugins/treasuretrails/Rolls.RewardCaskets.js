@@ -1,6 +1,17 @@
 "use strict";
 
 const TABLES = require("../../data/definitions/clue-caskets.json").tables;
+const Overrides = require("../world/RewardOverrides");
+const originalKeys = new WeakMap();
+for (const table of Object.values(TABLES)) table.entries.forEach((row, index) => originalKeys.set(row, rowKey(row, index)));
+
+function rowKey(row, index) {
+  return `${index}:${(row.items ?? [row]).map(item => item.item_id).join("-")}`;
+}
+
+function tertiaryKey(row, index) {
+  return `tertiary:${index}:${row.item_id}`;
+}
 
 function randomValue(random) {
   const value = random();
@@ -13,7 +24,7 @@ function randomValue(random) {
  * weight grows and the pool grows by the same, so the other rows keep their weights (a league's
  * boosted casket uniques).
  */
-function rollTable(table, count, random = Math.random, multiplier = () => 1) {
+function rollTable(table, count, random = Math.random, multiplier = () => 1, settingsPool = null) {
   if (!table || !Number.isSafeInteger(table.out_of) || table.out_of < 1 ||
       !Array.isArray(table.entries) || !table.entries.length) throw new Error("Invalid casket reward table");
   if (!Number.isInteger(count) || count < 0 || !Array.isArray(table.rolls) ||
@@ -26,19 +37,24 @@ function rollTable(table, count, random = Math.random, multiplier = () => 1) {
     total += row.weight;
   }
   if (!Number.isSafeInteger(total) || total !== table.out_of) throw new Error("Incomplete casket reward probability pool");
-  const weights = table.entries.map(row => {
+  const weights = table.entries.map((row, index) => {
     const factor = Number(multiplier(row));
-    const weight = Number.isFinite(factor) && factor > 1 ? row.weight * factor : row.weight;
+    const base = Number.isFinite(factor) && factor > 1 ? row.weight * factor : row.weight;
+    const weight = settingsPool ? Overrides.scale(settingsPool, originalKeys.get(row) ?? rowKey(row, index), "weight", base) : base;
     total += weight - row.weight;
     return weight;
   });
   const drops = [];
   for (let i = 0; i < count; i++) {
     let hit = randomValue(random) * total;
-    const row = table.entries.find((entry, index) => (hit -= weights[index]) < 0);
-    if (!row) throw new Error("Invalid casket reward selection");
-    for (const item of Array.isArray(row.items) ? row.items : [row]) {
-      const [minimum, maximum] = item.quantity;
+    const index = weights.findIndex(weight => (hit -= weight) < 0);
+    if (index < 0) throw new Error("Invalid casket reward selection");
+    const row = table.entries[index];
+    const key = originalKeys.get(row) ?? rowKey(row, index);
+    for (const [slot, item] of (row.items ?? [row]).entries()) {
+      const [minimum, maximum] = settingsPool
+        ? Overrides.quantityRange(settingsPool, row.items ? `${key}:${slot}` : key, item.quantity)
+        : item.quantity;
       const amount = minimum === maximum ? minimum : minimum + Math.floor(randomValue(random) * (maximum - minimum + 1));
       drops.push({ itemId: item.item_id, amount, noted: item.noted });
     }
@@ -54,7 +70,30 @@ function validItem(item) {
 
 function roll(tier, count, random = Math.random, multiplier = () => 1) {
   if (!Object.prototype.hasOwnProperty.call(TABLES, tier)) throw new Error("Unsupported casket reward tier");
-  return rollTable(TABLES[tier], count, random, multiplier);
+  return rollTable(TABLES[tier], count, random, multiplier, `casket:${tier}`);
+}
+
+function editorPools(itemName) {
+  return Object.entries(TABLES).map(([tier, table]) => ({
+    id: `casket:${tier}`, label: `${tier[0].toUpperCase()}${tier.slice(1)} casket`,
+    rows: [...table.entries.flatMap((row, index) => {
+      const id = rowKey(row, index);
+      const base = `${row.weight}/${table.out_of}`;
+      if (row.items) return [
+        { id, label: row.name || "Joint reward", base, defaults: { weight: 1 } },
+        ...row.items.map((item, slot) => ({ id: `${id}:${slot}`, label: itemName(item.item_id),
+          defaults: { min: item.quantity[0], max: item.quantity[1] } })),
+      ];
+      return [{ id, label: row.name || itemName(row.item_id), base,
+        defaults: { weight: 1, min: row.quantity[0], max: row.quantity[1] } }];
+    }), ...(table.tertiary ?? []).flatMap((row, index) => {
+      const name = row.name || itemName(row.item_id);
+      return /^\d+\/\d+$/.test(row.probability) && !/bloodhound/i.test(name)
+        ? [{ id: tertiaryKey(row, index), label: name, base: row.probability,
+            defaults: { chance: 1, min: row.quantity[0], max: row.quantity[1] } }]
+        : [];
+    })],
+  }));
 }
 
 /** The source casket rolls name on "drops:chance" { player, source, rules }. */
@@ -76,4 +115,4 @@ function uniqueMultiplier(api, player) {
     : 1);
 }
 
-module.exports = { roll, rollTable, uniqueMultiplier, UNIQUES_SOURCE, UNIQUES_SECTION };
+module.exports = { roll, rollTable, uniqueMultiplier, editorPools, tertiaryKey, UNIQUES_SOURCE, UNIQUES_SECTION };

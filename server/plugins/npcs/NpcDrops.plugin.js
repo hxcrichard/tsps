@@ -16,6 +16,8 @@
 const OrderedRewards = require("./OrderedRewards.NpcDrops");
 const SeedCategories = require("./SeedCategories.NpcDrops");
 const RollCounts = require("./RollCounts.NpcDrops");
+const DropEditor = require("./Editor.NpcDrops");
+const BossRewards = require("./BossRewards.NpcDrops");
 const fs = require("fs");
 const path = require("path");
 
@@ -118,6 +120,7 @@ const DROP_LOCATIONS = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "
 const NPC_BOSS_PARAM = 1361;
 /** world.json pluginConfig: how many times likelier a boss's rare drops are (1, the default, is OSRS). */
 const BOSS_RARE_MULTIPLIER_CONFIG = "NpcDrops:bossRareMultiplier";
+const NORMAL_MULTIPLIER_CONFIG = "NpcDrops:normalMultiplier";
 /** Unique-section rows more common than 1/10 are ordinary loot (such as essence). */
 const SPECIAL_MAX_CHANCE = 1 / 10;
 /** A table's own unique rows, which some bosses drop more often than 1/100. */
@@ -745,7 +748,8 @@ function loadDrops() {
   }
   const subtables = readJson(SUBTABLES_FILE) || {};
   const overrides = readJson(OVERRIDES_FILE) || {};
-  applyCustomDrops(dump, readJson(CUSTOM_FILE) || {});
+  const custom = readJson(CUSTOM_FILE) || {};
+  applyCustomDrops(dump, custom);
   applyOverrides(dump, subtables, overrides);
   bossNpcIds = new Set(
     Object.keys(overrides.bossNpcs ?? {}).map(Number).filter(Number.isInteger),
@@ -774,11 +778,12 @@ function loadDrops() {
         console.error(`[NpcDrops] npc ${id} references unknown drop table '${ref}'`);
       }
     }
-    if (resolved.length > 0) {
-      tablesByNpc.set(id, resolved);
-      if (isBoss(id)) for (const table of resolved) table.boss = true;
-    }
+    if (resolved.length > 0) tablesByNpc.set(id, resolved);
   }
+  for (const [id, tables] of tablesByNpc) {
+    if (isBoss(id)) for (const table of tables) table.boss = true;
+  }
+  DropEditor.load(custom, tablesByNpc, dump.npcs);
   const tableCount = Object.keys(tableById).length;
 
   const sharedRows = (rows) => {
@@ -1242,7 +1247,7 @@ function rollOnce(table, entries, player, first = true, context = null, rules = 
   // A weighted pre-roll group: one access roll, then exactly one weighted item.
   // A hit replaces the main roll, like the source's "1/585 chance of hitting the
   // sigil drop table" (Corporeal Beast).
-  for (const group of preRollGroups.values()) {
+  for (const [groupId, group] of preRollGroups) {
     if (preRollHit) break;
     const first = group[0];
     const accessOutOf = Number(first.group_access_out_of);
@@ -1250,21 +1255,22 @@ function rollOnce(table, entries, player, first = true, context = null, rules = 
     if (!(accessOutOf > 0) || !(accessWeight > 0)) continue;
     // Boost the marginal rarity, not merely the choice after gaining access.
     // A uniform boost must increase access while preserving the group's ratios.
-    const weighted = group.map((entry) => ({
-      ...entry,
-      weight: entry.weight * entryMultiplier(table, {
+    const pool = BossRewards.poolKey(table, "pre", groupId);
+    const weights = group.map((entry) =>
+      entry.weight * entryMultiplier(table, {
         ...entry, out_of: Number(entry.out_of) * accessOutOf / accessWeight,
-      }, rules),
-    }));
-    const totalWeight = weighted.reduce((sum, entry) => sum + entry.weight, 0);
-    const boostedAccess = accessWeight * totalWeight / Number(first.out_of);
+      }, rules));
+    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+    const boostedAccess = BossRewards.chance(pool, accessWeight * totalWeight / Number(first.out_of));
     if (Math.random() * accessOutOf >= Math.min(accessOutOf, boostedAccess)) continue;
     preRollHit = true;
+    const adjusted = BossRewards.relativeWeights(pool, group, weights);
+    const weighted = group.map((entry, index) => ({ ...BossRewards.quantity(pool, entry), weight: adjusted[index] }));
     const entry = rollWeighted(weighted, totalWeight, []);
     if (entry) drops.push(...resolveEntry(entry, player, context));
   }
 
-  for (const group of separateGroups.values()) {
+  for (const [groupId, group] of separateGroups) {
     // A group whose rows are all uniques is one rarity roll with alternative outcomes, so it still
     // takes the boss rare multiplier row by row (Araxxor's halberd pieces). A quantity group like
     // Skotizo's ancient shards always rolls and only varies the amount: boosting its rare rows
@@ -1273,8 +1279,12 @@ function rollOnce(table, entries, player, first = true, context = null, rules = 
     const bonus = group.every((entry) => isUniqueEntry(entry)) || new Set(group.map((entry) => entry.item_id)).size > 1
       ? (candidate) => rareMultiplier(table, candidate)
       : null;
-    const entry = rollWeighted(group, Number(group[0]?.out_of), rules, bonus ?? undefined);
-    if (entry) drops.push(...resolveEntry(entry, player, context));
+    const pool = BossRewards.poolKey(table, "separate", groupId);
+    const rates = group.map(row => row.weight * rulesMultiplier(row, rules) * (bonus?.(row) ?? 1));
+    const adjusted = BossRewards.relativeWeights(pool, group, rates);
+    const biases = new Map(group.map((row, index) => [row, rates[index] ? adjusted[index] / rates[index] : 1]));
+    const entry = rollWeighted(group, Number(group[0]?.out_of), rules, row => (bonus?.(row) ?? 1) * biases.get(row));
+    if (entry) drops.push(...resolveEntry(BossRewards.quantity(pool, entry), player, context));
   }
 
   outcome.preRollHit = preRollHit;
@@ -1293,10 +1303,26 @@ function rollOnce(table, entries, player, first = true, context = null, rules = 
       const outOf = Math.max(table.main_max_roll, main.reduce((sum, row) => sum + row.weight, 0));
       const entry = rollWeighted(main, outOf, rules);
       if (entry) drops.push(...resolveEntry(entry, player, context));
+      if (outcome.normalExtraRolls > 0) {
+        // Protected slots still occupy the same space on extra rolls. A hit on one is empty.
+        const ordinary = main.map(row => protectsFromExtraRoll(table, row) ? {
+          ...row, nothing: true,
+        } : row);
+        for (let roll = 0; roll < outcome.normalExtraRolls; roll++) {
+          const extra = rollWeighted(ordinary, outOf, rules);
+          if (extra && !extra.nothing) drops.push(...resolveEntry(extra, player, context));
+        }
+      }
     }
   }
 
   return drops;
+}
+
+function protectsFromExtraRoll(table, row) {
+  return (table.boss && isUniqueItem(row))
+    || /\b(pets?|clue scrolls?|scroll box)\b/i.test(`${row.name ?? ""} ${row.section ?? ""}`)
+    || (row.bonus_drops ?? []).some(item => protectsFromExtraRoll(table, item));
 }
 
 /**
@@ -1350,7 +1376,7 @@ function questItemVerdicts(player, npc, table) {
  * `source` names the kill for npc-drops:chance (the NPC's name unless the caller says otherwise).
  * `location` is the south-west tile the monster died on (the NPC's, unless the table is rolled for another monster).
  */
-function rollTable(table, player, npc, context = killContext(player, npc), source = sourceName(npc), location = npc?.getLocation?.()) {
+function rollTable(table, player, npc, context = killContext(player, npc), source = sourceName(npc), location = npc?.getLocation?.(), normalExtraRolls = 0) {
   table = withSouthWestTile(withoutOtherPlayers(withoutOtherLocations(table, npc), player), player, location);
   const chance = chanceRules(player, npc, source);
   const questVerdicts = questItemVerdicts(player, npc, table);
@@ -1369,16 +1395,18 @@ function rollTable(table, player, npc, context = killContext(player, npc), sourc
   const rolls = Number.isInteger(table.rolls) && table.rolls > 1 ? table.rolls : 1;
   if (selected.entry) drops.push(...resolveEntry(selected.entry, player, context));
   else for (let roll = 0; roll < rolls; roll++) {
-    const outcome = {};
+    const outcome = { normalExtraRolls };
     drops.push(...rollOnce(table, entries, player, roll === 0, context, chance, outcome));
     if (outcome.preRollHit && table.pre_roll_replaces_rolls) break;
   }
 
   const rules = table.tertiary?.length || table.tertiary_groups?.length ? tertiaryRules(player, npc) : [];
-  for (const group of table.tertiary_groups || []) {
+  for (const [index, group] of (table.tertiary_groups || []).entries()) {
     if (group.type !== "exclusive") throw new Error("Unsupported tertiary group");
-    const entry = OrderedRewards.group(group.entries, row => rulesMultiplier(row, rules) * entryMultiplier(table, row, chance));
-    if (entry && !fossilTurnedOff(entry, player)) drops.push(...resolveEntry(entry, player, context));
+    const pool = BossRewards.poolKey(table, "tertiary", String(index + 1));
+    const entry = OrderedRewards.group(group.entries, row =>
+      BossRewards.chance(pool, BossRewards.weight(pool, row, rulesMultiplier(row, rules) * entryMultiplier(table, row, chance))));
+    if (entry && !fossilTurnedOff(entry, player)) drops.push(...resolveEntry(BossRewards.quantity(pool, entry), player, context));
   }
   const hitNames = new Set();
   for (const entry of table.tertiary || []) {
@@ -1518,6 +1546,17 @@ function describeDrops(event) {
   });
 }
 
+function handleDropEditor(event) {
+  ensureDropsLoaded?.();
+  event.result = DropEditor.handle(event, definitionPath(CUSTOM_FILE), pluginApi.core.CacheDefinitions);
+}
+
+function groupedRewardCatalog(event) {
+  if (event.category !== "boss") return;
+  ensureDropsLoaded?.();
+  event.pools.push(...BossRewards.editorPools(tablesByNpc));
+}
+
 /** `player`'s loot from a kill; `killer`: for whom the kill counts, if not for them ("npc-drops:claim"). */
 function dropFor(player, npc, npcId, location, damagers = [], killer = player) {
   const table = tableForNpc(npcId, player, npc);
@@ -1526,7 +1565,9 @@ function dropFor(player, npc, npcId, location, damagers = [], killer = player) {
   }
 
   // A kill with no base table can still receive contextual drops from plugins.
-  const drops = table ? rollTable(table, player, npc) : [];
+  const multiplier = Number(pluginApi?.getPluginConfig(NORMAL_MULTIPLIER_CONFIG, 1));
+  const normalExtraRolls = Number.isInteger(multiplier) && multiplier >= 1 && multiplier <= 10 ? multiplier - 1 : 0;
+  const drops = table ? rollTable(table, player, npc, undefined, undefined, undefined, normalExtraRolls) : [];
   // Loot that depends on where or what the NPC was rather than its table (the Catacombs of
   // Kourend's totem pieces and shards), added before anything below reads the drops.
   pluginApi?.emitCustomEvent("npc-drops:add", { player, killer, npc, npcId, drops });
@@ -1790,10 +1831,26 @@ function reportRolled({ player, npcId, drops }) {
   if (player && Number.isInteger(npcId) && Array.isArray(drops)) reportLoot(player, npcId, drops);
 }
 
+function registerEditors(api) {
+  pluginApi = api;
+  let stats = null;
+  ensureDropsLoaded = () => {
+    if (!stats) stats = loadDrops();
+    return stats;
+  };
+  api.onCustomEvent("npc-drops:editor", handleDropEditor);
+  api.onCustomEvent("rewards:editor-catalog", groupedRewardCatalog);
+}
+
 module.exports = {
+  registerEditors,
   name: "NpcDrops",
   description: "Rolls NPC drop tables from the Wiki-derived drop data, with subtables, tertiary drops and hand-edited overrides.",
   config: {
+    "NpcDrops:normalMultiplier": {
+      type: "number", label: "Normal loot roll multiplier", default: 1, integer: true, min: 1, max: 10,
+      help: "Whole numbers only. 2 gives two regular main-table rolls instead of one. Guaranteed and special drops keep their original rolls.",
+    },
     "NpcDrops:bossRareMultiplier": {
       type: "number", label: "Boss unique drop multiplier", default: 1, min: 1,
       help: "Makes bosses' unique drops this many times likelier. 1 is the normal rate; values of 1 or less change nothing.",
@@ -1805,12 +1862,8 @@ module.exports = {
 
     // Parsed on the first NPC death rather than at boot: an idle world (or one with no
     // combat) never needs the ~10 MiB of drop tables.
-    let stats = null;
-    const ensureDrops = () => {
-      if (!stats) stats = loadDrops();
-      return stats;
-    };
-    ensureDropsLoaded = ensureDrops;
+    registerEditors(api);
+    const ensureDrops = ensureDropsLoaded;
     api.onCustomEvent("npc-drops:describe", describeDrops);
     api.onCustomEvent("npc-drops:extra-rolls", extraRolls);
     api.onCustomEvent("npc-drops:table-rolls", tableRolls);

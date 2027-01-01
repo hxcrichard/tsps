@@ -562,9 +562,8 @@ export class NetworkBuilder {
     server?.on("listening", () => console.info(`[network] client websocket listening on ${port}`));
     server?.on("error", (error) => console.error("[network] websocket error", error));
     http.listen(port, process.env.WEBSOCKET_BIND_HOST || undefined);
-    if (!browserHost) {
-      // node-datachannel is a native addon; only require it outside the
-      // WebContainer sandbox, which cannot load native modules.
+    if (!browserHost && (process.env.WEBRTC_WORLD_ID?.trim() || process.env.WEBRTC_WORLD_TOKEN?.trim())) {
+      // Load the native addon only for worlds configured to use the relay.
       const { WebRtcGameConnector } = require("./webrtc/WebRtcGameConnector") as typeof import("./webrtc/WebRtcGameConnector");
       WebRtcGameConnector.startFromEnv(
         (channel) => new ClientConnection(channel),

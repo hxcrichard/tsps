@@ -1,4 +1,5 @@
 /** Generic source-described ordered pools. Persistence remains a plugin event contract. */
+const BossRewards = require("./BossRewards.NpcDrops");
 function validRate(rate) {
     return Number.isSafeInteger(rate?.weight) && Number.isSafeInteger(rate?.out_of) &&
         rate.weight > 0 && rate.weight <= rate.out_of;
@@ -99,12 +100,15 @@ function select(table, player, api, random = Math.random, multiplier = () => 1, 
             else
                 rate = risingRate(stage, endpoint, request.killCount);
         }
-        if (random() * rate.out_of >= Math.min(rate.out_of, rate.weight * multiplier(rate, stage)))
+        const pool = BossRewards.poolKey(table, "ordered", stage.key);
+        const weight = rate.weight * multiplier(rate, stage);
+        const access = rate.weight === rate.out_of ? weight : BossRewards.chance(pool, weight);
+        if (random() * rate.out_of >= Math.min(rate.out_of, access))
             continue;
-        const weights = stage.entries.map(row => row.weight * rowWeight(row, stage));
+        const weights = stage.entries.map(row => BossRewards.weight(pool, row, row.weight * rowWeight(row, stage)));
         let slot = random() * weights.reduce((sum, weight) => sum + weight, 0);
         const selected = stage.entries.find((row, index) => (slot -= weights[index]) < 0) ?? stage.entries.at(-1);
-        let entry = selected;
+        let entry = BossRewards.quantity(pool, selected);
         if (selected.progression) {
             const p = selected.progression, progress = (state[p.state_key] ?? 0) + 1;
             state[p.state_key] = progress % p.hits;

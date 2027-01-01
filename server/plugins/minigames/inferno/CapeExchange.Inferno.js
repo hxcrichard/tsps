@@ -13,6 +13,8 @@
  * no cape to hand over, ours: a game message.
  */
 
+const PetSources = require("../../npcs/pets/Sources.Pets");
+
 const KET_KEH = "TzHaar-Ket-Keh";
 // The multi-NPC spawned by the Inferno (Run.Inferno's TZHAAR_KET_KEH); its own name is "null".
 const KET_KEH_ID = 7690;
@@ -107,7 +109,8 @@ function chose(choice) {
     return;
   }
   inventory.delete(items().INFERNAL_CAPE, 1);
-  const won = api.core.Misc.getRandom(PET_CHANCE - 1) === 0;
+  const chance = PetSources.rate("inferno-cape", 1 / PET_CHANCE);
+  const won = chance === 1 / PET_CHANCE ? api.core.Misc.getRandom(PET_CHANCE - 1) === 0 : Math.random() < chance;
   if (won) api.emitCustomEvent("pets:award", { player, itemId: items().JAL_NIB_REK });
   outcomes.set(player, { pet: won });
 }

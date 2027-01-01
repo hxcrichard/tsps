@@ -226,3 +226,46 @@ test("invalid saved tables fall back to defaults without aborting other tables",
     assert.deepEqual(world.tables.valid, { entries: [] });
   }
 });
+
+test("individual NPC edits persist without changing a shared base table or another world", (t) => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const editor = require("../plugins/npcs/Editor.NpcDrops");
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "tsps-drop-editor-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const file = path.join(folder, "npc-drops-custom.json");
+  const otherWorld = path.join(folder, "other-npc-drops-custom.json");
+  const base = { table_id: "shared", main_max_roll: 16, entries: [
+    { item_id: 1, name: "Test item", weight: 8, out_of: 16, quantity: [1, 1] },
+  ], tertiary: [] };
+  const npcs = { 1: { name: "First test NPC" }, 2: { name: "Second test NPC" } };
+  const fresh = () => new Map([[1, [base]], [2, [base]]]);
+  const read = () => editor.handle({ action: "read", npcId: 1 }, file).body;
+  const cache = { hasItem: id => id === 2, getItem: () => ({ name: "Another test item" }) };
+
+  const active = fresh();
+  editor.load({}, active, npcs);
+  const initial = read();
+  const change = { action: "edit", table: "shared", field: "entries", index: 0,
+    values: { weight: 4, min: 2, max: 3 } };
+  assert.equal(editor.handle({ action: "save", npcId: 1, revision: initial.revision, edit: change }, file).status, 200);
+  assert.deepEqual(active.get(1)[0].entries[0].quantity, [2, 3]);
+  assert.deepEqual(active.get(2)[0].entries[0].quantity, [1, 1]);
+  assert.equal(editor.handle({ action: "save", npcId: 1, revision: initial.revision, edit: change }, file).status, 409);
+
+  const add = { action: "add", table: "shared", kind: "independent", itemId: 2,
+    values: { weight: 1, outOf: 10, min: 1, max: 1 } };
+  assert.equal(editor.handle({ action: "save", npcId: 1, revision: read().revision, edit: add }, file, cache).status, 200);
+  assert.equal(active.get(1)[0].tertiary[0].item_id, 2);
+
+  const reloaded = fresh();
+  editor.load(JSON.parse(fs.readFileSync(file)), reloaded, npcs);
+  assert.equal(reloaded.get(1)[0].entries[0].weight, 4);
+  assert.equal(reloaded.get(2)[0].entries[0].weight, 8);
+  assert.equal(editor.handle({ action: "save", npcId: 1, revision: read().revision,
+    edit: { action: "reset" } }, file).status, 200);
+  assert.equal(reloaded.get(1)[0].entries[0].weight, 8);
+  assert.equal(reloaded.get(1)[0].tertiary.length, 0);
+  assert.equal(fs.existsSync(otherWorld), false);
+});

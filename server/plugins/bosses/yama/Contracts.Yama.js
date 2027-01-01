@@ -17,6 +17,8 @@
  *   Purifying sigil made from its five pieces.
  * A contract is spent at signing: a death or an escape loses it (captured, Wiki).
  */
+const PetSources = require("../../npcs/pets/Sources.Pets");
+
 const Common = require("./Common.Yama");
 const Hits = require("./Hits.Yama");
 
@@ -327,7 +329,7 @@ function loot(fight, drops) {
     Common.api.emitCustomEvent("collection-log:obtain", { player, itemId, amount });
   }
   if (rules.returned) rows.push({ itemId: contract.item, amount: 1 });
-  if (rules.petChance > 0 && Math.random() < rules.petChance) {
+  if (rules.petChance > 0 && Math.random() < PetSources.rate("yama-contract", rules.petChance)) {
     Common.api.emitCustomEvent("pets:award", { player, itemId: Common.data.contracts.pet, source: PET_SOURCE, awarded: false });
   }
   return rows;

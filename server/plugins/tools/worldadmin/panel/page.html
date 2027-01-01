@@ -279,6 +279,8 @@
         Bots
       </button>
     </div>
+    <a class="tool-link" href="/panel/npc-drops.html">NPC drops</a>
+    <a class="tool-link" href="/panel/rewards.html">Rewards</a>
     <nav id="tool-group" class="tool-group" aria-label="Tools" hidden>
       <div class="tool-group-label">Tools</div>
       <a id="map-editor-link" class="tool-link" href="#" target="_blank" rel="noopener noreferrer" hidden>
@@ -753,6 +755,11 @@
     var players = data.playerCount ?? 0, bots = data.botCount ?? 0;
     var countText = players + (players === 1 ? " player" : " players") + " · " + bots + (bots === 1 ? " bot" : " bots");
     if (count.textContent !== countText) count.textContent = countText;
+    if (data.settingsOnly) {
+      for (var id of ["server-power", "server-restart", "broadcast-form", "tab-players", "tab-bots", "settings-tab-client"]) {
+        document.getElementById(id).style.display = "none";
+      }
+    }
     var power = document.getElementById("server-power");
     var label = running || phase === "stopping" ? "Stop" : "Start";
     power.setAttribute("aria-label", label + " server");

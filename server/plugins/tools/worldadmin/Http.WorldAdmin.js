@@ -20,6 +20,10 @@ const PANEL_ASSETS = new Map([
   ["bot-management.js", "application/javascript; charset=utf-8"],
   ["PlayerTools.WorldAdmin.js", "application/javascript; charset=utf-8"],
   ["PlayerTools.WorldAdmin.css", "text/css; charset=utf-8"],
+  ["npc-drops.html", "text/html; charset=utf-8"],
+  ["NpcDrops.WorldAdmin.js", "application/javascript; charset=utf-8"],
+  ["rewards.html", "text/html; charset=utf-8"],
+  ["Rewards.WorldAdmin.js", "application/javascript; charset=utf-8"],
   ["skill-icons.json", "application/json; charset=utf-8"],
   // The game client's icons (client/public/favicon), so the page's tab matches the game's.
   ["favicon.svg", "image/svg+xml"],
@@ -172,6 +176,12 @@ function createRequestHandler(access, actions, worldSettingKeys) {
     if (!hasToken(request, access.token, port)) {
       send(response, 401, { error: "Unauthorized" });
       return;
+    }
+
+    if (actions.settingsOnly && url.pathname.startsWith("/api/") && ![
+      "/api/settings-ready", "/api/catalog", "/api/preview", "/api/apply", "/api/npc-drops", "/api/rewards",
+    ].includes(url.pathname)) {
+      throw new HttpError(409, "This action is unavailable while the world is stopped.");
     }
 
     if (url.pathname === "/") {

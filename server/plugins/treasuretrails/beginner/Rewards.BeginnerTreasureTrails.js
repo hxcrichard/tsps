@@ -1,9 +1,12 @@
 "use strict";
 
 const RewardScreen = require("../CasketRewardScreen.plugin");
+const Overrides = require("../../world/RewardOverrides");
 
 // This is an imported exporter artifact, not a hand-maintained reward approximation.
 const TABLE = require("../../../data/definitions/reward-caskets.json").beginner;
+const POOL = "casket:beginner";
+const ROW_IDS = new Map(TABLE.entries.map((entry, index) => [entry, `${index}:${entry.item_id}`]));
 const Runtime = require("./Runtime.BeginnerTreasureTrails");
 const Caskets = require("../trails/Caskets.TreasureTrails");
 const { onEntrana } = require("../../areas/entrana/Bounds.Entrana");
@@ -25,13 +28,15 @@ function roll(random = Math.random, eligibleForUniques = true, rolls = null) {
   // This conditional distribution is an implementation assumption, not a
   // claimed disclosure of Jagex's unpublished restricted-account algorithm.
   const entries = eligibleForUniques ? TABLE.entries : TABLE.entries.filter(entry => !entry.unique);
-  const total = eligibleForUniques ? TABLE.out_of : entries.reduce((sum, entry) => sum + entry.weight, 0);
+  const weights = entries.map(entry => Overrides.scale(POOL, ROW_IDS.get(entry), "weight", entry.weight));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
   const drops = [];
   const count = Number.isInteger(rolls) ? rolls : between(...TABLE.rolls, random);
   for (let i = 0; i < count; i++) {
     let hit = random() * total;
-    const entry = entries.find(entry => (hit -= entry.weight) < 0);
-    drops.push({ itemId: entry.item_id, amount: between(...entry.quantity, random), noted: entry.noted });
+    const entry = entries.find((_entry, index) => (hit -= weights[index]) < 0);
+    const quantity = Overrides.quantityRange(POOL, ROW_IDS.get(entry), entry.quantity);
+    drops.push({ itemId: entry.item_id, amount: between(...quantity, random), noted: entry.noted });
   }
   return drops;
 }
@@ -123,9 +128,21 @@ function open(event) {
   return true;
 }
 
+function editorCatalog(event, definitions = core) {
+  if (event.category !== "casket") return;
+  event.pools.unshift({
+    id: POOL, label: "Beginner casket", description: "The minimum account age for uniques still applies.",
+    rows: TABLE.entries.map(entry => ({
+      id: ROW_IDS.get(entry), label: entry.name || definitions.ItemDefinition.forId(entry.item_id)?.getName?.() || `Item ${entry.item_id}`,
+      base: `${entry.weight}/${TABLE.out_of}`, defaults: { weight: 1, min: entry.quantity[0], max: entry.quantity[1] },
+    })),
+  });
+}
+
 module.exports = function attachRewards(pluginApi) {
   api = pluginApi;
   core = api.core;
   api.onItemAction("Reward casket (beginner)", { Open: open });
+  api.onCustomEvent("rewards:editor-catalog", editorCatalog);
 };
-Object.assign(module.exports, { TABLE, roll, uniqueEligible, prepareDrops, give, open, onEntrana });
+Object.assign(module.exports, { editorCatalog, TABLE, roll, uniqueEligible, prepareDrops, give, open, onEntrana });

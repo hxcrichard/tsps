@@ -19,12 +19,19 @@ function init(pluginApi) {
   api = pluginApi;
 }
 
+function casketCatalog(event, core) {
+  if (event.category !== "casket") return;
+  event.pools.push(...Rolls.editorPools(id => core.ItemDefinition.forId(id)?.getName?.() || `Item ${id}`));
+}
+
 module.exports = {
+  editorCatalog: casketCatalog,
   name: "RewardCaskets",
   description: "Rolls the reward items for a treasure trail casket by tier when the trails plugin asks, applying the player's unique-roll multiplier.",
   members: true,
   register(api) {
     init(api);
     api.onCustomEvent("treasure-trails:roll-casket", rollCasket);
+    api.onCustomEvent("rewards:editor-catalog", event => casketCatalog(event, api.core));
   },
 };

@@ -5,6 +5,8 @@ const awardClue = require("../Award.ClueCapacity");
 
 // Opens easy-to-master reward caskets from the exporter's clue-caskets.json tables.
 const Rolls = require("../Rolls.RewardCaskets");
+const Overrides = require("../../world/RewardOverrides");
+const PetSources = require("../../npcs/pets/Sources.Pets");
 const Runtime = require("./Runtime.TreasureTrails");
 const { TIERS } = require("./Tiers.TreasureTrails");
 const { onEntrana } = require("../../areas/entrana/Bounds.Entrana");
@@ -38,16 +40,22 @@ function roll(tier, { entrana = false, random = Math.random, rolls = null, playe
   const table = TABLES[tier.name];
   if (!table) throw new Error(`No ${tier.name} reward table`);
   const drops = Rolls.rollTable(entrana ? entranaTable(table) : table, rolls ?? between(table.rolls, random), random,
-    Rolls.uniqueMultiplier(api, player));
+    Rolls.uniqueMultiplier(api, player), `casket:${tier.name}`);
   return [...drops, ...tertiaries(tier, random)];
 }
 
 /** The table's chance-based tertiaries on their own: the master clue from an elite casket, the Bloodhound from a master one. */
 function tertiaries(tier, random = Math.random) {
   const drops = [];
-  for (const tertiary of TABLES[tier.name]?.tertiary ?? []) {
+  const pool = `casket:${tier.name}`;
+  for (const [index, tertiary] of (TABLES[tier.name]?.tertiary ?? []).entries()) {
     const chance = probability(tertiary.probability);
-    if (chance != null && random() < chance) drops.push({ itemId: tertiary.item_id, amount: between(tertiary.quantity, random), noted: tertiary.noted });
+    if (chance === null) continue;
+    const key = Rolls.tertiaryKey(tertiary, index);
+    const pet = /bloodhound/i.test(tertiary.name ?? "");
+    const adjusted = pet ? PetSources.rate("bloodhound", chance) : Overrides.scale(pool, key, "chance", chance);
+    if (random() < adjusted) drops.push({ itemId: tertiary.item_id,
+      amount: between(pet ? tertiary.quantity : Overrides.quantityRange(pool, key, tertiary.quantity), random), noted: tertiary.noted });
   }
   return drops;
 }

@@ -11,6 +11,10 @@ const Shared = require("./Shared.TombsOfAmascut");
 const Raid = require("./RaidState.TombsOfAmascut");
 const awardClue = require("../../treasuretrails/Award.ClueCapacity");
 
+const RewardOverrides = require("../RaidRewardOverrides");
+const PetSources = require("../../npcs/pets/Sources.Pets");
+const COMMON_POOL = "raid:toa:common";
+const UNIQUE_POOL = "raid:toa:unique";
 const ATTR_LOOT = "toa:loot";
 const LOOT_SLOTS = 6;
 const UNIQUE_CAP_PERCENT = 55;
@@ -258,6 +262,8 @@ function rollRaidLoot(raid) {
   const players = raid.roll?.() ?? raid.players.slice();
   const pointsOf = (player) => raid.lootPoints(player);
   const raidLevel = raid.raidLevel;
+  const pickUnique = () => weightedPick(uniqueTable(I, raidLevel), entry =>
+    RewardOverrides.weight(UNIQUE_POOL, entry.id, entry.weight));
   // Wiki (Mod Ash): the points of those who left still count towards the unique; if it's theirs,
   // nobody here gets it.
   const present = players.reduce((sum, player) => sum + pointsOf(player), 0);
@@ -272,9 +278,9 @@ function rollRaidLoot(raid) {
   let uniqueId = -1;
   if (forced?.unique) {
     uniqueWinner = forced.player;
-    uniqueId = forced.unique === true ? weightedPick(uniqueTable(I, raidLevel), (entry) => entry.weight).id : forced.unique;
+    uniqueId = forced.unique === true ? pickUnique().id : forced.unique;
   } else if (Math.random() * 100 < chance) {
-    const unique = weightedPick(uniqueTable(I, raidLevel), (entry) => entry.weight);
+    const unique = pickUnique();
     if ((raidLevel >= unique.level || Shared.random(0, 49) === 0) && Math.random() * boostedTotal < boostedPresent) {
       uniqueWinner = weightedPick(players, (player) => Math.max(0, pointsOf(player)) * boosts.get(player));
       uniqueId = unique.id;
@@ -294,14 +300,14 @@ function rollRaidLoot(raid) {
   if (request.team) {
     for (const player of players) {
       if (player === uniqueWinner) continue;
-      const drops = [{ id: weightedPick(uniqueTable(I, raidLevel), (entry) => entry.weight).id, amount: 1 }];
+      const drops = [{ id: pickUnique().id, amount: 1 }];
       Shared.api().emitCustomEvent("drops:rolled", { player, source: CHANCE_SOURCE, drops });
       teammates.set(player, drops[0].id);
     }
   }
-  const petChance = petChancePercent(present, raidLevel);
+  const petChance = PetSources.rate("toa-guardian", petChancePercent(present, raidLevel) / 100);
   const petWinner = forced?.pet ? forced.player
-    : Math.random() * 100 < petChance ? weightedPick(players, (player) => Math.max(0, pointsOf(player))) : null;
+    : Math.random() < petChance ? weightedPick(players, (player) => Math.max(0, pointsOf(player))) : null;
   for (const player of players) {
     // Wiki: the unique waits in Osmumten's sarcophagus, and its finder's chest has no common
     // rolls (its tertiaries still come).
@@ -355,9 +361,11 @@ function rollPlayer(raid, player, foundUnique, teamUnique) {
   } else if (!foundUnique) {
     const factor = raidLevel < 300 ? 1 : 1.15 + 0.01 * ((raidLevel - 300) / 5);
     const table = commonTable(I);
+    const weight = ([id]) => RewardOverrides.weight(COMMON_POOL, id, 1);
+    const adjusted = table.some(row => weight(row) !== 1);
     for (let roll = 0; roll < 3; roll++) {
-      const [id, divisor, noted] = Shared.randomOf(table);
-      add(id, divisor === 0 ? 1 : Math.max(1, Math.floor((points * factor) / divisor + 1e-9)), noted);
+      const [id, divisor, noted] = adjusted ? weightedPick(table, weight) : Shared.randomOf(table);
+      add(id, divisor === 0 ? 1 : RewardOverrides.amount(COMMON_POOL, id, (points * factor) / divisor + 1e-9), noted);
     }
   }
   const counts = Raid.killCounts(player);
@@ -383,7 +391,20 @@ function rollPlayer(raid, player, foundUnique, teamUnique) {
   return loot;
 }
 
+function editorCatalog(event, core = Shared.core()) {
+  if (event.category !== "raid") return;
+  const name = id => core.ItemDefinition.forId(id)?.getName?.() || `Item ${id}`;
+  event.pools.push(RewardOverrides.pool(COMMON_POOL, "Tombs of Amascut · common loot",
+    commonTable(core.ItemIdentifiers).map(([id, divisor]) => ({
+      id, base: divisor === 0 ? "Equal weight · one cache" : `Equal weight · points divided by ${divisor}`, amount: divisor > 0,
+    })), name));
+  event.pools.push(RewardOverrides.pool(UNIQUE_POOL, "Tombs of Amascut · uniques",
+    uniqueTable(core.ItemIdentifiers, 300).map(row => ({ id: row.id, base: `Weight ${row.weight} at raid level 300` })), name,
+    "Raid-level weighting and eligibility still apply."));
+}
+
 module.exports = {
+  editorCatalog,
   ATTR_LOOT,
   ATTR_THREAD,
   ATTR_SARCOPHAGUS,

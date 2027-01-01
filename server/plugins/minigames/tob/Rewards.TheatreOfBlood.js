@@ -66,6 +66,10 @@ const DEADWEIGHT_MESSAGE = 22475;
  * loot; Hard has 1/7.7, the hilt's weight down by one, 15% more common loot and 15% more within
  * the target time, whose tertiaries (dust, kits) need the target met. Clue: 1/25, 3/25, 3.5/25.
  */
+const RewardOverrides = require("../RaidRewardOverrides");
+const PetSources = require("../../npcs/pets/Sources.Pets");
+const commonPool = mode => `raid:tob:${mode}-common`;
+const uniquePool = mode => `raid:tob:${mode}-unique`;
 const LOOT_BY_MODE = {
   entry: { unique: 0, hilt: 8, common: 0.2, clue: 1 / 25, pet: 0 },
   normal: { unique: 1 / 9.1, hilt: 8, common: 1, clue: 3 / 25, pet: 1 / 650 },
@@ -180,7 +184,8 @@ function rollRaid(raid, random = Math.random) {
   const uniques = new Map();
   const giveUnique = (player) => {
     // "drops:rolled" { player, source, drops }: content may change the unique before it is kept (a league's finished items).
-    const drops = [{ id: weightedPick(uniqueTable(I, table.hilt), ([, weight]) => weight, random)[0], amount: 1 }];
+    const drops = [{ id: weightedPick(uniqueTable(I, table.hilt), ([id, weight]) =>
+      RewardOverrides.weight(uniquePool(raid.mode), id, weight), random)[0], amount: 1 }];
     Shared.api()?.emitCustomEvent?.("drops:rolled", { player, source: CHANCE_SOURCE, drops });
     if (drops[0]?.id >= 0) uniques.set(player, drops[0].id);
   };
@@ -208,8 +213,10 @@ function rollRaid(raid, random = Math.random) {
       loot.push({ id: I.CABBAGE, amount: 1 }, { id: DEADWEIGHT_MESSAGE, amount: 1 });
     } else {
       for (let roll = 0; roll < COMMON_ROLLS; roll++) {
-        const [id, , min, max] = weightedPick(commons, ([, weight]) => weight, random);
-        const amount = Math.max(1, Math.floor((min + Math.floor(random() * (max - min + 1))) * commonScale));
+        const [id, , min, max] = weightedPick(commons, ([id, weight]) =>
+          RewardOverrides.weight(commonPool(raid.mode), id, weight), random);
+        const amount = RewardOverrides.amount(commonPool(raid.mode), id,
+          (min + Math.floor(random() * (max - min + 1))) * commonScale);
         addLoot(loot, noted(id), amount);
       }
     }
@@ -218,7 +225,7 @@ function rollRaid(raid, random = Math.random) {
       const clue = awardClue(Shared.api(), player, "elite", I.CLUE_SCROLL_ELITE_);
       if (clue !== null) addLoot(loot, clue, 1);
     }
-    if (random() < table.pet * own) addLoot(loot, I.LIL_ZIK, 1);
+    if (random() < PetSources.rate(`tob-lil-zik-${raid.mode}`, table.pet * own)) addLoot(loot, I.LIL_ZIK, 1);
     if (inTarget) {
       // The dust and the kits are announced like a unique (Leagues V 227/910318, 227/910403, 227/910344).
       if (random() < table.dust * own) addLoot(loot, I.SANGUINE_DUST, 1, { unique: true });
@@ -587,6 +594,19 @@ function whileOpen(handler) {
   };
 }
 
+function editorCatalog(event, core = Shared.core()) {
+  if (event.category !== "raid") return;
+  const I = core.ItemIdentifiers;
+  const name = id => core.ItemDefinition.forId(id)?.getName?.() || `Item ${id}`;
+  for (const [mode, table] of Object.entries(LOOT_BY_MODE)) {
+    const label = mode[0].toUpperCase() + mode.slice(1);
+    event.pools.push(RewardOverrides.pool(commonPool(mode), `Theatre of Blood · ${label} common loot`,
+      commonTable(I).map(([id, weight, min, max]) => ({ id, base: `Weight ${weight} · ${min}–${max} before standing`, amount: true })), name));
+    if (table.unique > 0) event.pools.push(RewardOverrides.pool(uniquePool(mode), `Theatre of Blood · ${label} uniques`,
+      uniqueTable(I, table.hilt).map(([id, weight]) => ({ id, base: `Weight ${weight}` })), name));
+  }
+}
+
 module.exports = function registerTheatreRewards(api) {
   Shared.bind(api);
   Raid.registerRoom("REWARDS", RewardsRoom);
@@ -598,10 +618,11 @@ module.exports = function registerTheatreRewards(api) {
   api.onPlayerLogin(showClaimChest);
   api.onPlayerLogout(({ player }) => loseLoot(player));
   api.onCustomEvent("tob:raid-entered", enterRaid);
+  api.onCustomEvent("rewards:editor-catalog", editorCatalog);
   api.onInterfaceActionButton((INTERFACE << 16) | COMPONENT.BANK_ALL, whileOpen(clickBankAll));
   api.onInterfaceActionButton((INTERFACE << 16) | COMPONENT.TAKE_ALL, whileOpen(clickTakeAll));
   api.onInterfaceActionButton((INTERFACE << 16) | COMPONENT.DISCARD_ALL, whileOpen(clickDiscardAll));
   api.onInterfaceActionButton(ITEMS_UID, whileOpen(clickLootItem));
 };
 
-Object.assign(module.exports, { RewardsRoom, rollRaid, standing, lootOf, setLoot, loseLoot, logLoot, openLoot, CHESTS, OPENED, CLAIM_CHEST, INTERFACE, COMPONENT, LOOT_INVENTORY, EMPTY_MESSAGE, ATTR_LOOT, LOOT_BY_MODE });
+Object.assign(module.exports, { editorCatalog, RewardsRoom, rollRaid, standing, lootOf, setLoot, loseLoot, logLoot, openLoot, CHESTS, OPENED, CLAIM_CHEST, INTERFACE, COMPONENT, LOOT_INVENTORY, EMPTY_MESSAGE, ATTR_LOOT, LOOT_BY_MODE });

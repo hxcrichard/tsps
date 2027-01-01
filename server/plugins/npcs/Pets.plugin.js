@@ -2491,6 +2491,31 @@ function onPetPlayerLogin({ player }) {
  * petChance), how many rolls it earned (rift guardians roll per essence), and the
  * runeId / npcId that picks the pet's colour. No rate means the action can't roll.
  */
+const RewardOverrides = require("../world/RewardOverrides");
+const PetSources = require("./pets/Sources.Pets");
+const SKILL_PET_POOL = "pets:skills";
+
+function skillPetKey(pet) {
+  return String(pet.familyItemId ?? pet.itemId);
+}
+
+function petRewardCatalog(event) {
+  if (event.category !== "pet") return;
+  const rows = new Map();
+  for (const pet of [...SKILLING_PETS, ...SKILL_PET_VARIANTS.values()]) {
+    if (!pet) continue;
+    const id = skillPetKey(pet);
+    if (!rows.has(id)) rows.set(id, {
+      id, label: pet.enumName.replaceAll("_", " ").toLowerCase(), defaults: { chance: 1 },
+    });
+  }
+  event.pools.push({
+    id: SKILL_PET_POOL, label: "Skilling pets",
+    description: "The activity's rate, skill level, and 200M XP bonus still apply.",
+    rows: [...rows.values()],
+  }, PetSources.catalog());
+}
+
 function onSkill(player, skill, { petBase, petChance, rolls = 1, runeId, npcId, petRolled = false } = {}) {
   if (petRolled) return false;
   const pet =
@@ -2508,7 +2533,7 @@ function onSkill(player, skill, { petBase, petChance, rolls = 1, runeId, npcId, 
     chance = (petBase - skills.getMaxLevel(skill) * 25) / (skills.getExperience(skill) >= MAX_XP ? 15 : 1);
   }
   if (!(Number.isFinite(chance) && chance > 0)) return false;
-  chance = Math.max(1, chance / skillingPetMultiplier());
+  chance = Math.max(1, chance / RewardOverrides.scale(SKILL_PET_POOL, skillPetKey(pet), "chance", skillingPetMultiplier()));
   let hit = false;
   for (let roll = 0; roll < Math.max(1, rolls | 0) && !hit; roll++) {
     hit = Math.random() < 1 / chance;
@@ -2666,6 +2691,10 @@ let RegionManager;
 let ItemOnGroundManager;
 
 module.exports = {
+  registerEditor(api) {
+    fillSkillPetVariants(api.core);
+    api.onCustomEvent("rewards:editor-catalog", petRewardCatalog);
+  },
   name: "Pets",
   description: "Pet followers: summoning, dismissing, item-backed ownership, storage, Probita reclaim, Metamorphosis variants and pet-specific behaviour.",
   config: {
@@ -2716,6 +2745,7 @@ module.exports = {
     }
     api.onCustomEvent("npc-drops:roll", awardDroppedPets);
     api.onCustomEvent("pets:skilling-roll", rollSkillingPet);
+    api.onCustomEvent("rewards:editor-catalog", petRewardCatalog);
     api.onCustomEvent("npc-dialogue:action", reclaimPets);
     api.onCustomEvent("pets:current", answerCurrentPet);
     api.onCustomEvent("pets:sync-follower", syncExternalFollower);

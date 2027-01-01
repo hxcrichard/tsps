@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rewards</title>
+<style>
+:root{color-scheme:dark;background:#151818;color:#eee8d9;font:16px system-ui}
+body{margin:0 auto;padding:1.25rem;max-width:58rem}
+h1{margin:.7rem 0}
+a{color:#ebc675}
+nav,.actions,.fields{display:flex;gap:.55rem;flex-wrap:wrap}
+button,select,input{font:inherit;color:inherit;background:#252b26;border:1px solid #5b6357;border-radius:.45rem;padding:.65rem;min-width:0}
+button{cursor:pointer}
+button[aria-pressed=true],button.primary{background:#eac576;color:#20231c;font-weight:700}
+label{display:grid;gap:.3rem;margin-top:.8rem}
+select,input,button{box-sizing:border-box}
+select{width:100%}
+section,dialog{background:#202520;border:1px solid #495046;border-radius:.65rem;padding:.9rem;margin-top:.8rem}
+section h3{margin:0 0 .35rem}
+small,p{color:#c9c5b8}
+summary{cursor:pointer}
+.fields label{flex:1;min-width:7rem}
+dialog{width:min(30rem,calc(100% - 2rem));color:inherit}
+dialog::backdrop{background:#0009}
+[hidden]{display:none!important}
+</style>
+<script src="/panel/Rewards.WorldAdmin.js" defer></script>
+</head>
+<body>
+<a href="/">World settings</a>
+<h1>Rewards</h1>
+<nav id="categories" aria-label="Reward categories">
+  <button data-category="boss">Grouped boss rewards</button>
+  <button data-category="pet">Pets</button>
+  <button data-category="casket">Clue caskets</button>
+  <button data-category="raid">Raid chests</button>
+</nav>
+<p id="status" role="status"></p>
+<div id="pool-controls" hidden>
+  <label>Reward pool<select id="pools"></select></label>
+  <label>Filter items<input id="filter" type="search"></label>
+</div>
+<main id="rows"></main>
+<dialog id="edit">
+  <form id="edit-form">
+    <h2 id="title"></h2>
+    <div id="fields" class="fields"></div>
+    <p id="error" role="status"></p>
+    <div class="actions"><button class="primary">Save</button><button type="button" id="cancel">Cancel</button></div>
+  </form>
+</dialog>
+</body>
+</html>

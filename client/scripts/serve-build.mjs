@@ -81,6 +81,8 @@ if (process.argv.includes("--precompress")) {
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
+const BASE_PATH = process.env.TSPS_WEB_BASE_PATH || "";
+const JOIN_WORLD = process.env.TSPS_JOIN_WORLD;
 // /caches/ is served from CACHE_DIR if set, else from build/caches if the build contains it,
 // else from the server's cache folder (server/caches, filled by server/scripts/ensure-cache.ts).
 const SERVER_CACHES = path.resolve(root, "..", "..", "server", "caches");
@@ -139,6 +141,21 @@ function cacheControl(urlPath) {
 function respond(req, res, status, headers, body) {
     res.writeHead(status, headers);
     res.end(req.method === "HEAD" ? undefined : body);
+}
+
+function joinPage(name) {
+    const title = name.replace(/[&<>"']/g, character => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[character]);
+    return `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title><style>
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#151816;color:#f5eedb;font:17px system-ui}
+main{width:min(25rem,calc(100% - 5rem));padding:2rem;border:1px solid #4b5046;border-radius:1rem;background:#222820;text-align:center;overflow-wrap:anywhere}
+h1{margin:0 0 1.5rem;font-size:clamp(1.6rem,6vw,2.6rem)}
+a{display:block;padding:.85rem 1.4rem;border-radius:.55rem;background:#f0cc79;color:#1b2019;font-weight:700;text-decoration:none}
+a:focus-visible{outline:3px solid white;outline-offset:3px}
+</style><main><h1>${title}</h1><a href="/play/">Play</a></main></html>`;
 }
 
 function acceptedEncodings(header) {
@@ -225,7 +242,13 @@ const server = http.createServer((req, res) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
         return respond(req, res, 405, { Allow: "GET, HEAD" });
     }
-    const urlPath = new URL(req.url || "/", "http://localhost").pathname;
+    const pathname = new URL(req.url || "/", "http://localhost").pathname;
+    if (JOIN_WORLD && pathname === "/") {
+        return respond(req, res, 200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }, joinPage(JOIN_WORLD));
+    }
+    const urlPath = BASE_PATH && pathname.startsWith(BASE_PATH + "/")
+        ? pathname.slice(BASE_PATH.length)
+        : pathname;
     const notFound = () =>
         respond(req, res, 404, {
             ...isolationHeaders(req.headers["user-agent"] || ""),

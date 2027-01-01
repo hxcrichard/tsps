@@ -21,6 +21,8 @@ is focused the app keeps its pre-keyboard size instead of shrinking into the sli
 keyboard. The mobile gameframe's chat is at the top of the screen, so the full-size app already
 keeps the chat line clear of the keyboard; forced-landscape keeps its rotation and visible edge.
 Login fields keep their stable layout while the keyboard is open.
+In Android WebView, the login screen focuses the hidden input when the finger lifts, so the
+software keyboard receives the tap.
 The keyboard button focuses the input synchronously inside the tap's `touchend` event: WebKit
 [grants user activation on touchend](https://webkit.org/blog/13862/the-user-activation-api/).
 Safari 27 (iOS 27) no longer opens the keyboard for that focus, though; it only opens it from the

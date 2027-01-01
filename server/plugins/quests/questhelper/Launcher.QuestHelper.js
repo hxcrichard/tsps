@@ -80,13 +80,13 @@ class QuestHelperLauncher {
       return this.ready;
     }
     if(!this.enabled()){this.state='external';return this.ready;}
-    const install=path.join(this.root,INSTALL);
+    const install=this.env.QUEST_HELPER_ANDROID_BRIDGE||path.join(this.root,INSTALL);
     if(!this.exists(path.join(install,'lib'))){
       this.state='not-built';
       this.log(`[quest-helper] The in-game Quest Helper is off: the bridge is not built. ${SETUP_HINT}`);
       return this.ready;
     }
-    const javaHome=this.findJava({env:this.env});
+    const javaHome=this.env.QUEST_HELPER_ANDROID_JAVA_HOME||this.findJava({env:this.env});
     if(!javaHome){
       this.state='no-java';
       this.log('[quest-helper] The in-game Quest Helper is off: no JDK 21 found. Install one or set QUEST_HELPER_JAVA_HOME.');
@@ -101,11 +101,28 @@ class QuestHelperLauncher {
     try{this.port=await this.freePort();}catch(error){return this.fail(`could not get a free port (${error.message})`);}
     if(this.state!=='starting')return false;
     let child;
-    try{child=this.spawnImpl(path.join(javaHome,'bin',javaExecutable()),
-      [...heapArguments(this.env),'-Djava.awt.headless=true','-XX:+EnableDynamicAgentLoading','-cp',path.join(install,'lib','*'),'local.questbridge.BridgeServer',String(this.port)],
-      // stdin stays an open pipe: the bridge exits when it closes, so a killed server leaves no JVM.
-      {cwd:install,windowsHide:true,stdio:['pipe','pipe','pipe'],
-       env:bridgeEnv(this.env,javaHome,this.token,this.port)});}
+    try {
+      const androidLauncher=this.env.QUEST_HELPER_ANDROID_LAUNCHER;
+      const lib=path.join(install,'lib');
+      const childEnv=bridgeEnv(this.env,javaHome,this.token,this.port);
+      let args;
+      if(androidLauncher){
+        const jars=fs.readdirSync(lib).filter(file=>file.endsWith('.jar')).sort();
+        const agent=jars.find(file=>/^mockito-core-.*\.jar$/.test(file));
+        if(!agent)throw new Error('The bridge is missing its Mockito Java agent');
+        const classpath=jars.map(file=>path.join(lib,file)).join(path.delimiter);
+        childEnv.LD_LIBRARY_PATH=[path.join(javaHome,'lib'),path.join(javaHome,'dependencies'),childEnv.LD_LIBRARY_PATH]
+          .filter(Boolean).join(path.delimiter);
+        args=[javaHome,classpath,heapArguments(this.env)[0]||'-Xmx384m',
+          `-javaagent:${path.join(lib,agent)}`,String(this.port)];
+      }else{
+        args=[...heapArguments(this.env),'-Djava.awt.headless=true','-XX:+EnableDynamicAgentLoading',
+          '-cp',path.join(lib,'*'),'local.questbridge.BridgeServer',String(this.port)];
+      }
+      // The bridge exits when stdin closes, even if the world process is killed.
+      child=this.spawnImpl(androidLauncher||path.join(javaHome,'bin',javaExecutable()),args,
+        {cwd:install,windowsHide:true,stdio:['pipe','pipe','pipe'],env:childEnv});
+    }
     catch(error){return this.fail(`could not start (${error.message})`);}
     this.child=child;
     process.once('exit',this.killOnExit);

@@ -1,4 +1,4 @@
-import { isMobileMode } from "../../../common/utils/DeviceUtil";
+import { isMobileMode, mobileLoginTouchEvent } from "../../../common/utils/DeviceUtil";
 import * as handlers from "../../render/handlers";
 import type { WebGLOsrsRendererHost } from "../../render/hostInterface";
 import * as mobileLogin from "../../render/mobileLogin";
@@ -52,7 +52,7 @@ export function createMobileLoginInput(
 
     // handlers.onCanvasTouchStart, except the field is found through the layout the title was
     // last drawn with (the one this frame's login clicks map through), not WebGL's surface layout.
-    const onTouchStart = (event: TouchEvent): void => {
+    const onLoginTouch = (event: TouchEvent): void => {
         if (!renderer.osrsClient.isOnLoginScreen()) return;
         const touch = event.changedTouches[0] ?? event.touches[0];
         if (!touch) return;
@@ -77,7 +77,7 @@ export function createMobileLoginInput(
         mobileLogin.requestMobileLoginKeyboard(host, field);
     };
 
-    renderer.canvas.addEventListener("touchstart", onTouchStart, { passive: false, capture: true });
+    renderer.canvas.addEventListener(mobileLoginTouchEvent, onLoginTouch, { passive: false, capture: true });
     if (isMobileMode) {
         host.ensureMobileLoginInput();
         host.updateMobileLoginViewportBaseline();
@@ -91,7 +91,7 @@ export function createMobileLoginInput(
         sync: (focus) => host.syncMobileLoginInput(focus),
         isKeyboardOpen: () => host.isMobileLoginKeyboardOpen(),
         dispose: () => {
-            renderer.canvas.removeEventListener("touchstart", onTouchStart, true);
+            renderer.canvas.removeEventListener(mobileLoginTouchEvent, onLoginTouch, true);
             if (isMobileMode) {
                 window.removeEventListener("resize", onViewportChange);
                 window.removeEventListener("orientationchange", onViewportChange);

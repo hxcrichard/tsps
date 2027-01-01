@@ -10,6 +10,11 @@ export const checkAndroid = () => {
     return /Android/i.test(userAgent);
 };
 
+/** Android WebView grants tap activation on release, when login can open the IME. */
+export const mobileLoginTouchEvent = checkAndroid() && /;\s*wv\)/i.test(userAgent)
+    ? "touchend"
+    : "touchstart";
+
 export const checkIpad = () => {
     return /iPad/i.test(userAgent);
 };

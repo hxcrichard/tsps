@@ -98,6 +98,7 @@ import {
     isMobileMode,
     isTouchDevice,
     isWebGL2Supported,
+    mobileLoginTouchEvent,
 } from "../../common/utils/DeviceUtil";
 import { clamp } from "../../common/utils/MathUtil";
 import { ClientState } from "../../game/ClientState";
@@ -276,7 +277,7 @@ export async function cleanUp(host: WebGLOsrsRendererHost, ): Promise<void> {
         host.earlyScene.clear();
         WebGLMapSquare.cancelPreparedLoads(host.app);
         cleanUpRenderer(host);
-        host.canvas.removeEventListener("touchstart", host.onCanvasTouchStart, true);
+        host.canvas.removeEventListener(mobileLoginTouchEvent, host.onCanvasTouchStart, true);
         if (isMobileMode && typeof window !== "undefined") {
             window.removeEventListener("resize", host.onMobileLoginViewportChange);
             window.removeEventListener("orientationchange", host.onMobileLoginViewportChange);

@@ -31,7 +31,7 @@ import { flushPackets } from "../../../network/packet";
 import { createTextureArray } from "../../../picogl/PicoTexture";
 import { RS_TO_RADIANS } from "../../../rs/MathConstants";
 import { CollisionFlag } from "../../../common/CollisionFlag";
-import { isSafari } from "../../../common/utils/DeviceUtil";
+import { isSafari, mobileLoginTouchEvent } from "../../../common/utils/DeviceUtil";
 import {
     getWorldLocChanges,
     getWorldLocSpawns,
@@ -193,7 +193,7 @@ import { initRenderer } from "../handlers";
 export async function init(host: WebGLOsrsRendererHost, ): Promise<void> {
 
         await initRenderer(host);
-        host.canvas.addEventListener("touchstart", host.onCanvasTouchStart, {
+        host.canvas.addEventListener(mobileLoginTouchEvent, host.onCanvasTouchStart, {
             passive: false,
             capture: true,
         });

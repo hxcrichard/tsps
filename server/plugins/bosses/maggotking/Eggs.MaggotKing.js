@@ -1,5 +1,7 @@
 "use strict";
 
+const PetSources = require("../../npcs/pets/Sources.Pets");
+
 const Common = require("./Common.MaggotKing");
 
 // Jagex, The Blood Moon Rises & Bank Tags Tweaks (15 July 2026), Maggot Eggs table.
@@ -26,7 +28,7 @@ function pop({ player, interfaceId, item, itemId, slot }) {
 
   // Consume the current physical stack before the pet event can reenter item handling.
   inventory.deleteAtSlot(slot, 1);
-  if (Math.floor(Math.random() * denominator) === 0) {
+  if (Math.random() < PetSources.rate("maggot-king-egg", 1 / denominator)) {
     Common.api().emitCustomEvent("pets:award", {
       player, itemId: ItemIdentifiers.MAGGOT_MARQUESS, source: "Maggot egg",
     });

@@ -3,6 +3,8 @@
 // the "Casket", "Oyster", "Bag full of gems", "Hallowed sack", "Spoils of war", "Hunter kit" and
 // "Dossier" tables. rsprox captures give the sounds, messages and the slot rewards land in; see
 // docs/item-open-audit.md for those and for what else has Open and why it isn't here.
+const PetSources = require("../npcs/pets/Sources.Pets");
+
 const DATA = require("./data/openable-items.json");
 
 const PACK_SOUND = 3616;
@@ -138,7 +140,7 @@ function rollTable({ rolls, entries }) {
 }
 
 function rollPet(player, container) {
-  if (container.name !== "Spoils of War" || Math.random() * SPOILS_PET_RATE >= 1) return;
+  if (container.name !== "Spoils of War" || Math.random() >= PetSources.rate("soul-wars-spoils", 1 / SPOILS_PET_RATE)) return;
   api.emitCustomEvent("pets:award", { player, itemId: core.ItemIdentifiers.LIL_CREATOR, source: "soul-wars:spoils-of-war", awarded: false });
 }
 

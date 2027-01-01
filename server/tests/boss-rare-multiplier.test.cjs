@@ -99,6 +99,24 @@ test("a boss's rare main roll is that many times likelier and common loot keeps 
   assert.deepEqual(dropsAt(mainTable(true), 0.5, 1000), [10, 11]);
 });
 
+test("extra normal rolls repeat the main loot without repeating protected drops", () => {
+  const source = mainTable(true);
+  source.entries.push({ item_id: 12, always: true, quantity: [1, 1] });
+  source.tertiary = [{ item_id: 13, name: "Clue scroll", weight: 400, out_of: 400 }];
+  config["NpcDrops:bossRareMultiplier"] = 1;
+  const roll = value => {
+    Math.random = () => value;
+    try {
+      return NpcDrops.__internals.rollTable(source, null, null, undefined, undefined, undefined, 1)
+        .map(drop => drop.itemId);
+    } finally {
+      Math.random = random;
+    }
+  };
+  assert.deepEqual(roll(0.5), [12, 11, 11, 13]);
+  assert.deepEqual(roll(0), [12, 10, 13]);
+});
+
 test("a fractional-weight unique (npc-drops-custom.json) keeps its weight when boosted", () => {
   // 2.5/400 at x2 is 5/400: a roll of 4/400 hits it. Read as weight 1 it was 2/400 - below its x1 rate.
   const fractional = (boss) => ({

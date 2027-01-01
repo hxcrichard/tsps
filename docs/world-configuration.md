@@ -165,6 +165,22 @@ boat are seen for as long as the boat is, whatever this says.
 }
 ```
 
+## Reward pools
+
+**World settings → Rewards** edits grouped boss drops, supported independent pet
+chances, clue caskets, and common and unique raid chest pools. It writes
+`reward-overrides.local.json` in the world's definitions directory. Changes take
+effect on future rolls. Eligibility, points, pity, and reward progression are
+still calculated by each reward source.
+
+## Normal loot rolls
+
+`NpcDrops:normalMultiplier` multiplies the main loot rolls for NPC deaths handled by the
+NPC Drops plugin. Choose a whole number from 1 to 10 in **World settings**. At 2, an
+ordinary single-roll kill gets two main-table draws. Empty slots and special-drop slots
+can still return nothing on the extra draw. Guaranteed drops, boss uniques, pets,
+clue scrolls, and reward chests keep their original rolls.
+
 ## Boss drop rates
 
 `pluginConfig` `"NpcDrops:bossRareMultiplier"` makes bosses' unique drops that many times likelier.
@@ -477,6 +493,7 @@ After changing a plugin's `description` or `config`, run `yarn --cwd server worl
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `NpcDrops:bossRareMultiplier` | number (>= 1) | `1` | **Boss unique drop multiplier.** Makes bosses' unique drops this many times likelier. 1 is the normal rate; values of 1 or less change nothing. |
+| `NpcDrops:normalMultiplier` | number (integer, >= 1, <= 10) | `1` | **Normal loot roll multiplier.** Whole numbers only. 2 gives two regular main-table rolls instead of one. Guaranteed and special drops keep their original rolls. |
 | `Pets:skillingPetMultiplier` | number (>= 1) | `1` | **Skilling pet multiplier.** Makes every skilling pet roll this many times likelier. 1 is the normal rate; values of 1 or less change nothing. |
 | `random-events:enabled` | boolean | `true` | **Random events.** Turn off to stop random events from appearing. |
 

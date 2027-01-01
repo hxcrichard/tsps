@@ -8,6 +8,8 @@
  * quiver. The trade happens on the final "Yes" and the transcript's conditions read its outcome.
  */
 
+const PetSources = require("../../npcs/pets/Sources.Pets");
+
 const Shared = require("./Shared.Colosseum");
 const Loot = require("./Loot.Colosseum");
 
@@ -85,7 +87,7 @@ function trade(player) {
 function gamble(player) {
   if (ownsSmolHeredit(player) || !takeQuiver(player)) return { pet: false };
   player.getInventory().refreshItems();
-  const won = Math.floor(Math.random() * PET_CHANCE) === 0;
+  const won = Math.random() < PetSources.rate("colosseum-quiver", 1 / PET_CHANCE);
   if (won) Shared.api().emitCustomEvent("pets:award", { player, itemId: Loot.SMOL_HEREDIT });
   return { pet: won };
 }

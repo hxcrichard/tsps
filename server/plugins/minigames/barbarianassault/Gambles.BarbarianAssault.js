@@ -22,6 +22,8 @@
  * - The refusals reuse the shop's wording where there is one ("You don't have enough inventory
  *   space.", as Pest Control's and the generic shops'), else name the missing requirement.
  */
+const PetSources = require("../../npcs/pets/Sources.Pets");
+
 const data = require("./Data.BarbarianAssault");
 const Points = require("./Points.BarbarianAssault");
 const awardClue = require("../../treasuretrails/Award.ClueCapacity");
@@ -222,7 +224,7 @@ function gamble(player, tier, role, random = Math.random) {
   let awarded = false;
   if (tier === "high") {
     if (random() < CLUE_CHANCE) clue = giveClue(player);
-    pet = random() < PET_CHANCE;
+    pet = random() < PetSources.rate("barbarian-high-gamble", PET_CHANCE);
     if (pet) {
       const request = { player, itemId: PENANCE_PET_ITEM_ID, source: "barbarian-assault:high-gamble", awarded: false };
       api?.emitCustomEvent?.("pets:award", request);

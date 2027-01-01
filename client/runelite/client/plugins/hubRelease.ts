@@ -65,8 +65,27 @@ async function openPackageCache(): Promise<Cache | undefined> {
     }
 }
 
+function bundledPluginUrl(file: string): string | undefined {
+    if (typeof window === "undefined") return;
+    const { hostname, origin, pathname } = window.location;
+    if ((hostname === "localhost" || hostname === "127.0.0.1") && pathname.startsWith("/play/"))
+        return origin + "/play/bundled-plugins/" + file;
+}
+
 export async function fetchPackage(url: string, hash: string, preview: boolean, cache?: Cache): Promise<ArrayBuffer> {
-    return verifiedDownload(packageKey(hash), hash, cache, async () => (await download(url, 12000, !preview)).arrayBuffer());
+    return verifiedDownload(packageKey(hash), hash, cache, async () => {
+        const local = !preview && url.endsWith("/quest-helper.mjs") && bundledPluginUrl("quest-helper.mjs");
+        if (local) {
+            try {
+                const bytes = await (await download(local, 1500, true)).arrayBuffer();
+                await verifyPackage(bytes, hash);
+                return bytes;
+            } catch {
+                // The bundled package may be from a different signed release.
+            }
+        }
+        return (await download(url, 12000, !preview)).arrayBuffer();
+    });
 }
 
 export async function verifiedDownload(key: string, hash: string, cache: Cache | undefined, read: () => Promise<ArrayBuffer>): Promise<ArrayBuffer> {
@@ -205,7 +224,12 @@ export async function fetchHubRelease(key: JsonWebKey = unifiedPublicKey, legacy
         // Keep installed plugins working while GitHub is unreachable. A saved
         // catalogue passes the same signature check as a fresh one.
         const saved = await readSavedRelease();
-        if (!saved) throw error;
+        if (!saved) {
+            const local = bundledPluginUrl("release.json");
+            if (!local) throw error;
+            const signed: SignedRelease = { ...await (await download(local, 1500)).json(), unified: true };
+            return openSignedRelease(signed, key, legacyKey);
+        }
         const release = await openSignedRelease(saved, key, legacyKey);
         console.warn("Plugin hub unavailable, using the saved catalogue", error);
         return release;

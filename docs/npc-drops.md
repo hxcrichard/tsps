@@ -143,6 +143,20 @@ Verification for this import: TypeScript build and 26 focused integration tests 
 
 ## A world's own edits
 
+Open **World settings → NPC drops** to search a monster's effective tables by name or ID.
+Add a cache item, change the quantity or weight on an individual row, remove an
+individual row, or reset the NPC. Shared and grouped rewards are shown where they
+appear as table rows and stay under their own systems. Saving takes effect on the
+next roll. The editor writes NPC-specific overrides to `npc-drops-custom.json`,
+so other NPCs using the same base table keep their settings. Android world profiles
+keep these overrides in each profile's settings, backups, and settings-only copies.
+
+Use **World settings → Rewards → Grouped boss rewards** for ordered stages, grouped
+pre-rolls, separate pools, and exclusive tertiary groups attached to boss tables.
+The editor scales eligible access chances and item weights and can change fixed or ranged
+quantities on individual items. Ordering, conditional access, guaranteed stages and
+reward progress still follow the encounter rules.
+
 The browser host's **Content > NPC Drops** tab saves to `npc-drops-custom.json`, the same way spawn edits go to `npc-spawns-custom.json`. It holds only that world's changes, isn't in the repo, and is applied before the overrides, so tsps's own fixes keep reaching a world that has edited its drops. "Revert drops to default" removes the NPC's tables from it.
 
 | Key | Does |

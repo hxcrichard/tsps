@@ -11,6 +11,8 @@
  * transcript's talk are not played. The "Exchange fire cape" option plays the same (not recorded).
  */
 
+const PetSources = require("../../npcs/pets/Sources.Pets");
+
 const MEJ_JAL = "TzHaar-Mej-Jal";
 const SELL_PRICE = 8000;
 const PET_CHANCE = 200;
@@ -76,7 +78,8 @@ function bargain(event) {
     return;
   }
   player.getInventory().delete(core.ItemIdentifiers.FIRE_CAPE, 1);
-  const won = core.Misc.getRandom(PET_CHANCE - 1) === 0;
+  const chance = PetSources.rate("jad-cape", 1 / PET_CHANCE);
+  const won = chance === 1 / PET_CHANCE ? core.Misc.getRandom(PET_CHANCE - 1) === 0 : Math.random() < chance;
   rolls.set(player, won);
   if (won) api.emitCustomEvent("pets:award", { player, itemId: core.ItemIdentifiers.TZREK_JAD, source: "tzhaar:fire-cape-exchange", awarded: false });
 }
